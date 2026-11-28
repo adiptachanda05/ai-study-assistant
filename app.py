@@ -22,10 +22,224 @@ st.set_page_config(
     page_title="AI Study Notes & Q&A Assistant",
     page_icon="📚",
     layout="wide",
+    initial_sidebar_state="collapsed",
 )
 
+
+def inject_custom_css() -> None:
+    st.markdown(
+        """
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        html, body, [class*="css"] {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        /* Hide default Streamlit header/footer clutter */
+        #MainMenu {visibility: hidden;}
+        footer {visibility: hidden;}
+        header[data-testid="stHeader"] {
+            background: transparent;
+        }
+
+        .block-container {
+            padding-top: 1.6rem;
+            padding-bottom: 2.5rem;
+            max-width: 1280px;
+        }
+
+        /* Hero Banner */
+        .hero-banner {
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
+            border: 1px solid rgba(129, 140, 248, 0.28);
+            border-radius: 18px;
+            padding: 1.75rem 2rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+            position: relative;
+            overflow: hidden;
+        }
+        .hero-banner::after {
+            content: "";
+            position: absolute;
+            top: -40%;
+            right: -10%;
+            width: 320px;
+            height: 320px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.32) 0%, transparent 70%);
+            pointer-events: none;
+        }
+        .hero-badge {
+            display: inline-block;
+            background: rgba(99, 102, 241, 0.22);
+            color: #c7d2fe;
+            border: 1px solid rgba(165, 180, 252, 0.35);
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 0.28rem 0.75rem;
+            border-radius: 999px;
+            margin-bottom: 0.65rem;
+        }
+        .hero-title {
+            color: #ffffff;
+            font-size: 1.95rem;
+            font-weight: 700;
+            margin: 0 0 0.35rem 0;
+            line-height: 1.2;
+        }
+        .hero-subtitle {
+            color: #cbd5e1;
+            font-size: 0.98rem;
+            margin: 0;
+        }
+
+        /* Section Headers inside Cards */
+        .panel-header {
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            font-size: 1.12rem;
+            font-weight: 700;
+            margin-bottom: 0.85rem;
+            padding-bottom: 0.6rem;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        .step-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 7px;
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            color: #ffffff;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        /* Bordered Containers as Sleek Cards */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 16px !important;
+            border: 1px solid rgba(148, 163, 184, 0.24) !important;
+            box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08) !important;
+            padding: 0.35rem !important;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        div[data-testid="stVerticalBlockBorderWrapper"]:hover {
+            border-color: rgba(99, 102, 241, 0.45) !important;
+        }
+
+        /* File Uploader Styling */
+        section[data-testid="stFileUploaderDropzone"] {
+            border: 1.5px dashed rgba(99, 102, 241, 0.5) !important;
+            border-radius: 12px !important;
+            background: rgba(99, 102, 241, 0.04) !important;
+            transition: all 0.2s ease;
+        }
+        section[data-testid="stFileUploaderDropzone"]:hover {
+            border-color: #6366f1 !important;
+            background: rgba(99, 102, 241, 0.09) !important;
+        }
+
+        /* Primary Generate Button */
+        div.stButton > button[kind="primary"] {
+            background: linear-gradient(135deg, #4f46e5 0%, #6366f1 50%, #7c3aed 100%) !important;
+            color: #ffffff !important;
+            border: none !important;
+            border-radius: 12px !important;
+            padding: 0.65rem 1.25rem !important;
+            font-weight: 600 !important;
+            font-size: 0.98rem !important;
+            letter-spacing: 0.01em;
+            box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35) !important;
+            transition: transform 0.16s ease, box-shadow 0.16s ease !important;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(79, 70, 229, 0.48) !important;
+        }
+        div.stButton > button[kind="primary"]:active {
+            transform: translateY(0px);
+        }
+
+        /* Download Buttons */
+        div.stDownloadButton > button {
+            border-radius: 10px !important;
+            border: 1px solid rgba(99, 102, 241, 0.38) !important;
+            font-weight: 600 !important;
+            font-size: 0.85rem !important;
+            transition: all 0.16s ease !important;
+        }
+        div.stDownloadButton > button:hover {
+            border-color: #6366f1 !important;
+            background: rgba(99, 102, 241, 0.12) !important;
+            transform: translateY(-1px);
+        }
+
+        /* Empty Output Placeholder Card */
+        .empty-state-box {
+            border: 1.5px dashed rgba(148, 163, 184, 0.35);
+            border-radius: 14px;
+            padding: 2.4rem 1.5rem;
+            text-align: center;
+            background: rgba(148, 163, 184, 0.04);
+            margin-top: 0.5rem;
+        }
+        .empty-icon {
+            font-size: 2.3rem;
+            margin-bottom: 0.6rem;
+        }
+        .empty-title {
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-bottom: 0.35rem;
+        }
+        .empty-desc {
+            font-size: 0.88rem;
+            opacity: 0.78;
+            max-width: 380px;
+            margin: 0 auto 1rem auto;
+            line-height: 1.5;
+        }
+        .feature-chips {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.45rem;
+        }
+        .chip {
+            font-size: 0.76rem;
+            font-weight: 500;
+            padding: 0.25rem 0.65rem;
+            border-radius: 999px;
+            background: rgba(99, 102, 241, 0.12);
+            border: 1px solid rgba(99, 102, 241, 0.28);
+        }
+
+        /* Metadata Pill */
+        .meta-badge {
+            display: inline-block;
+            margin-top: 0.6rem;
+            margin-bottom: 0.4rem;
+            padding: 0.25rem 0.7rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 500;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.32);
+            color: #10b981;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 MAX_INPUT_CHARS = 20_000
-MAX_PDF_BYTES = 10 * 1024 * 1024  # 10 MB safety cap for Streamlit Cloud memory & latency
+MAX_PDF_BYTES = 10 * 1024 * 1024
 REQUEST_TIMEOUT_MS = 35_000
 
 MODELS_BALANCED = (
@@ -64,7 +278,6 @@ MODE_INSTRUCTIONS = {
 
 
 def get_api_key() -> str | None:
-    """Resolve GEMINI_API_KEY from environment (.env) or Streamlit Cloud secrets."""
     env_key = os.getenv("GEMINI_API_KEY")
     if env_key and env_key.strip():
         return env_key.strip()
@@ -79,7 +292,6 @@ def get_api_key() -> str | None:
 
 @st.cache_resource(show_spinner=False)
 def get_client(api_key: str) -> genai.Client:
-    """Cache the Gemini client across Streamlit reruns and disable slow SDK retries."""
     return genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(
@@ -91,7 +303,6 @@ def get_client(api_key: str) -> genai.Client:
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def extract_text_from_file(file_bytes: bytes, file_ext: str) -> tuple[str, bool]:
-    """Extract bounded text from uploaded file bytes. Returns (text, was_truncated)."""
     if file_ext in (".txt", ".md"):
         text = file_bytes.decode("utf-8", errors="ignore").strip()
         return text[:MAX_INPUT_CHARS], len(text) > MAX_INPUT_CHARS
@@ -175,7 +386,6 @@ def open_stream_with_fallback(
     contents,
     config: types.GenerateContentConfig,
 ) -> tuple[str | None, Iterator[str] | None, list[str]]:
-    """Try models in order without blocking sleeps; return live text iterator on first token."""
     errors_log: list[str] = []
 
     def _try_once(model_list: tuple[str, ...]) -> tuple[str | None, Iterator[str] | None, bool]:
@@ -219,7 +429,6 @@ def open_stream_with_fallback(
     if text_iter is not None or auth_failed:
         return model_used, text_iter, errors_log
 
-    # Single brief retry on the two fastest models for transient 503/429 spikes
     time.sleep(0.8)
     model_used, text_iter, _ = _try_once(models[:2])
     return model_used, text_iter, errors_log
@@ -290,7 +499,6 @@ _FONT_BUNDLES = (
 
 
 def _strip_non_bmp(text: str) -> str:
-    """Remove emojis/astral characters unsupported by standard desktop/Linux TTF fonts."""
     return re.sub(r"[\U00010000-\U0010ffff]", "", text)
 
 
@@ -358,7 +566,6 @@ def _register_pdf_fonts(pdf: FPDF, bundle: dict[str, str] | None) -> tuple[str, 
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def markdown_to_pdf_bytes(markdown_text: str, mode_label: str) -> bytes:
-    """Render structured Markdown study notes into a formatted PDF byte payload."""
     bundle = _select_font_bundle()
     has_ttf = bundle is not None
 
@@ -377,10 +584,8 @@ def markdown_to_pdf_bytes(markdown_text: str, mode_label: str) -> bytes:
     clean_md = _strip_non_bmp(markdown_text) if has_ttf else _to_latin1_safe(markdown_text)
     html_body = md_lib.markdown(clean_md, extensions=["extra", "sane_lists"])
 
-    # fpdf2 does not support nested inline tags (<strong>, <em>, <code>, etc.) inside
-    # <td>/<th> cells — strip them to plain text to avoid NotImplementedError.
     def _strip_cell_tags(match: re.Match) -> str:
-        tag = match.group(1)  # td or th
+        tag = match.group(1)
         attrs = match.group(2) or ""
         inner = match.group(3)
         plain = re.sub(r"<[^>]+>", "", inner)
@@ -452,7 +657,6 @@ def _add_formatted_runs(paragraph, text: str) -> None:
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def markdown_to_docx_bytes(markdown_text: str, mode_label: str) -> bytes:
-    """Render structured Markdown study notes into a formatted Word (.docx) document."""
     doc = Document()
     normal_style = doc.styles["Normal"]
     normal_style.font.name = "Calibri"
@@ -499,7 +703,6 @@ def markdown_to_docx_bytes(markdown_text: str, mode_label: str) -> bytes:
             i += 1
             continue
 
-        # Markdown table block
         if stripped.startswith("|") and i + 1 < len(lines) and re.match(r"^\|?[\s:|-]+\|[\s:|-]*$", lines[i + 1].strip()):
             table_rows: list[list[str]] = []
             while i < len(lines) and lines[i].strip().startswith("|"):
@@ -573,7 +776,6 @@ def markdown_to_docx_bytes(markdown_text: str, mode_label: str) -> bytes:
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def markdown_to_md_bytes(markdown_text: str, mode_label: str) -> bytes:
-    """Format generated study notes as a structured Markdown (.md) document."""
     doc_md = (
         f"# AI Study Notes & Q&A Assistant\n\n"
         f"**Mode:** {mode_label}\n\n"
@@ -585,7 +787,6 @@ def markdown_to_md_bytes(markdown_text: str, mode_label: str) -> bytes:
 
 @st.cache_data(show_spinner=False, max_entries=16)
 def markdown_to_txt_bytes(markdown_text: str, mode_label: str) -> bytes:
-    """Format generated study notes into clean, readable plain text (.txt)."""
     out_lines = [
         "AI STUDY NOTES & Q&A ASSISTANT",
         f"Mode: {mode_label}",
@@ -654,11 +855,12 @@ def markdown_to_txt_bytes(markdown_text: str, mode_label: str) -> bytes:
 
 
 def render_export_buttons(markdown_text: str, mode_label: str) -> None:
-    st.caption("Export formatted study guide:")
+    st.markdown("---")
+    st.caption("Download formatted study guide:")
     c_pdf, c_docx, c_md, c_txt = st.columns(4)
     with c_pdf:
         st.download_button(
-            label="PDF (.pdf)",
+            label="📄 PDF",
             data=markdown_to_pdf_bytes(markdown_text, mode_label),
             file_name="study_notes_output.pdf",
             mime="application/pdf",
@@ -666,7 +868,7 @@ def render_export_buttons(markdown_text: str, mode_label: str) -> None:
         )
     with c_docx:
         st.download_button(
-            label="DOCX (.docx)",
+            label="📝 DOCX",
             data=markdown_to_docx_bytes(markdown_text, mode_label),
             file_name="study_notes_output.docx",
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -674,7 +876,7 @@ def render_export_buttons(markdown_text: str, mode_label: str) -> None:
         )
     with c_md:
         st.download_button(
-            label="MD (.md)",
+            label="📑 MD",
             data=markdown_to_md_bytes(markdown_text, mode_label),
             file_name="study_notes_output.md",
             mime="text/markdown",
@@ -682,7 +884,7 @@ def render_export_buttons(markdown_text: str, mode_label: str) -> None:
         )
     with c_txt:
         st.download_button(
-            label="TXT (.txt)",
+            label="📃 TXT",
             data=markdown_to_txt_bytes(markdown_text, mode_label),
             file_name="study_notes_output.txt",
             mime="text/plain",
@@ -690,8 +892,21 @@ def render_export_buttons(markdown_text: str, mode_label: str) -> None:
         )
 
 
-st.title("📚 AI Study Notes & Q&A Assistant")
-st.caption("Gen AI Virtual Internship Project | Summarize, Extract Key Points & Generate Exam Q&A")
+# Apply Custom Styling & Hero Header
+inject_custom_css()
+
+st.markdown(
+    """
+    <div class="hero-banner">
+        <span class="hero-badge">Gen AI Virtual Internship Project</span>
+        <h1 class="hero-title">📚 AI Study Notes &amp; Q&amp;A Assistant</h1>
+        <p class="hero-subtitle">
+            Transform lecture notes, PDFs, and documents into concise summaries, key takeaways, and exam-ready Q&amp;A.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 api_key = get_api_key()
 if not api_key:
@@ -702,102 +917,137 @@ if not api_key:
 
 client = get_client(api_key)
 
-col1, col2 = st.columns([1, 1])
+col1, col2 = st.columns([1, 1.15], gap="large")
 
 with col1:
-    st.subheader("1. Study Material Input")
-    tab_upload, tab_paste = st.tabs(["Upload File", "Paste Notes"])
-
-    uploaded_text = ""
-    pdf_bytes: bytes | None = None
-    file_too_large = False
-    was_truncated = False
-
-    with tab_upload:
-        uploaded_file = st.file_uploader(
-            "Upload a study file (.txt, .md, .pdf, .docx)",
-            type=["txt", "md", "pdf", "docx"],
+    with st.container(border=True):
+        st.markdown(
+            '<div class="panel-header"><span class="step-pill">1</span> Study Material Input</div>',
+            unsafe_allow_html=True,
         )
-        if uploaded_file is not None:
-            raw_bytes = uploaded_file.getvalue()
-            file_ext = os.path.splitext(uploaded_file.name)[1].lower()
+        tab_upload, tab_paste = st.tabs(["📁 Upload File", "✍️ Paste Notes"])
 
-            if file_ext == ".pdf" and len(raw_bytes) > MAX_PDF_BYTES:
-                file_too_large = True
-                st.error("PDF exceeds 10 MB limit. Please upload a smaller or split PDF.")
-            else:
-                uploaded_text, was_truncated = extract_text_from_file(raw_bytes, file_ext)
-                if file_ext == ".pdf" and len(uploaded_text) < 30:
-                    pdf_bytes = raw_bytes
-                    st.info("Scanned/image PDF detected — sending PDF directly to Gemini.")
-                elif uploaded_text:
-                    cap_note = f" (capped at {MAX_INPUT_CHARS:,} for speed)" if was_truncated else ""
-                    st.caption(f"Extracted characters: {len(uploaded_text):,}{cap_note}")
+        uploaded_text = ""
+        pdf_bytes: bytes | None = None
+        file_too_large = False
+        was_truncated = False
 
-    with tab_paste:
-        pasted_text = st.text_area(
-            "Or paste your lecture notes / topic text directly:",
-            height=180,
-            placeholder="Paste notes, textbook excerpts, or concepts here...",
-        ).strip()
+        with tab_upload:
+            uploaded_file = st.file_uploader(
+                "Upload a study file (.txt, .md, .pdf, .docx)",
+                type=["txt", "md", "pdf", "docx"],
+            )
+            if uploaded_file is not None:
+                raw_bytes = uploaded_file.getvalue()
+                file_ext = os.path.splitext(uploaded_file.name)[1].lower()
 
-    study_text = uploaded_text if uploaded_text else pasted_text[:MAX_INPUT_CHARS]
+                if file_ext == ".pdf" and len(raw_bytes) > MAX_PDF_BYTES:
+                    file_too_large = True
+                    st.error("PDF exceeds 10 MB limit. Please upload a smaller or split PDF.")
+                else:
+                    uploaded_text, was_truncated = extract_text_from_file(raw_bytes, file_ext)
+                    if file_ext == ".pdf" and len(uploaded_text) < 30:
+                        pdf_bytes = raw_bytes
+                        st.info("Scanned/image PDF detected — sending PDF directly to Gemini.")
+                    elif uploaded_text:
+                        cap_note = f" (capped at {MAX_INPUT_CHARS:,} for speed)" if was_truncated else ""
+                        st.caption(f"Extracted characters: {len(uploaded_text):,}{cap_note}")
 
-    mode = st.selectbox(
-        "Select Output Type:",
-        list(MODE_INSTRUCTIONS.keys()),
-    )
+        with tab_paste:
+            pasted_text = st.text_area(
+                "Or paste your lecture notes / topic text directly:",
+                height=180,
+                placeholder="Paste notes, textbook excerpts, or concepts here...",
+            ).strip()
 
-    speed_mode = st.radio(
-        "Model Priority:",
-        ["Balanced & Fast (Recommended)", "Maximum Speed"],
-        horizontal=True,
-    )
+        study_text = uploaded_text if uploaded_text else pasted_text[:MAX_INPUT_CHARS]
 
-    generate_btn = st.button(
-        "Generate Study Material",
-        type="primary",
-        use_container_width=True,
-        disabled=file_too_large,
-    )
+        st.markdown("<div style='height: 0.35rem;'></div>", unsafe_allow_html=True)
+        mode = st.selectbox(
+            "Select Output Type:",
+            list(MODE_INSTRUCTIONS.keys()),
+        )
+
+        speed_mode = st.radio(
+            "Model Priority:",
+            ["Balanced & Fast (Recommended)", "Maximum Speed"],
+            horizontal=True,
+        )
+
+        st.markdown("<div style='height: 0.35rem;'></div>", unsafe_allow_html=True)
+        generate_btn = st.button(
+            "✨ Generate Study Material",
+            type="primary",
+            use_container_width=True,
+            disabled=file_too_large,
+        )
 
 with col2:
-    st.subheader("2. Generated Output")
-    if generate_btn:
-        if not study_text and not pdf_bytes:
-            st.warning("Please upload a study file or paste some notes first.")
-        else:
-            models = MODELS_FAST if speed_mode == "Maximum Speed" else MODELS_BALANCED
-            contents = build_contents(mode, study_text, pdf_bytes)
-            config = build_config(is_pdf=pdf_bytes is not None)
-
-            t0 = time.perf_counter()
-            with st.spinner("Connecting to Gemini..."):
-                used_model, text_stream, errors_log = open_stream_with_fallback(
-                    client, models, contents, config
-                )
-
-            if text_stream is not None and used_model is not None:
-                output_text = st.write_stream(text_stream)
-                elapsed = time.perf_counter() - t0
-                if isinstance(output_text, str) and output_text.strip():
-                    st.session_state["generated_output"] = output_text
-                    st.session_state["generated_mode"] = mode
-                    st.session_state["generated_meta"] = f"Generated with `{used_model}` in {elapsed:.1f}s"
-                    st.caption(st.session_state["generated_meta"])
-                    render_export_buttons(output_text, mode)
-                else:
-                    st.error("Received an empty response. Please try again.")
-            else:
-                st.error("All tried models are currently busy or unavailable. Please try again shortly.")
-                with st.expander("Technical Error Details"):
-                    for err in errors_log:
-                        st.code(err)
-    elif st.session_state.get("generated_output"):
-        st.markdown(st.session_state["generated_output"])
-        if st.session_state.get("generated_meta"):
-            st.caption(st.session_state["generated_meta"])
-        render_export_buttons(
-            st.session_state["generated_output"],
-            st.session_state.get("generated_mode", "Study Notes"),
+    with st.container(border=True):
+        st.markdown(
+            '<div class="panel-header"><span class="step-pill">2</span> Generated Study Guide</div>',
+            unsafe_allow_html=True,
         )
+        if generate_btn:
+            if not study_text and not pdf_bytes:
+                st.warning("Please upload a study file or paste some notes first.")
+            else:
+                models = MODELS_FAST if speed_mode == "Maximum Speed" else MODELS_BALANCED
+                contents = build_contents(mode, study_text, pdf_bytes)
+                config = build_config(is_pdf=pdf_bytes is not None)
+
+                t0 = time.perf_counter()
+                with st.spinner("Connecting to Gemini..."):
+                    used_model, text_stream, errors_log = open_stream_with_fallback(
+                        client, models, contents, config
+                    )
+
+                if text_stream is not None and used_model is not None:
+                    output_text = st.write_stream(text_stream)
+                    elapsed = time.perf_counter() - t0
+                    if isinstance(output_text, str) and output_text.strip():
+                        st.session_state["generated_output"] = output_text
+                        st.session_state["generated_mode"] = mode
+                        st.session_state["generated_meta"] = f"⚡ Generated with {used_model} in {elapsed:.1f}s"
+                        st.markdown(
+                            f'<span class="meta-badge">{st.session_state["generated_meta"]}</span>',
+                            unsafe_allow_html=True,
+                        )
+                        render_export_buttons(output_text, mode)
+                    else:
+                        st.error("Received an empty response. Please try again.")
+                else:
+                    st.error("All tried models are currently busy or unavailable. Please try again shortly.")
+                    with st.expander("Technical Error Details"):
+                        for err in errors_log:
+                            st.code(err)
+        elif st.session_state.get("generated_output"):
+            st.markdown(st.session_state["generated_output"])
+            if st.session_state.get("generated_meta"):
+                st.markdown(
+                    f'<span class="meta-badge">{st.session_state["generated_meta"]}</span>',
+                    unsafe_allow_html=True,
+                )
+            render_export_buttons(
+                st.session_state["generated_output"],
+                st.session_state.get("generated_mode", "Study Notes"),
+            )
+        else:
+            st.markdown(
+                """
+                <div class="empty-state-box">
+                    <div class="empty-icon">🎓</div>
+                    <div class="empty-title">Your AI Study Guide Will Appear Here</div>
+                    <p class="empty-desc">
+                        Upload a lecture PDF, Word document, or paste your notes on the left, choose an output format, and click <b>Generate Study Material</b>.
+                    </p>
+                    <div class="feature-chips">
+                        <span class="chip">📝 Concise Summaries</span>
+                        <span class="chip">🎯 Key Takeaways</span>
+                        <span class="chip">❓ Exam Q&amp;A</span>
+                        <span class="chip">📥 PDF / DOCX / MD Export</span>
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )

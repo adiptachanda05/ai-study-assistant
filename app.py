@@ -377,6 +377,22 @@ def markdown_to_pdf_bytes(markdown_text: str, mode_label: str) -> bytes:
     clean_md = _strip_non_bmp(markdown_text) if has_ttf else _to_latin1_safe(markdown_text)
     html_body = md_lib.markdown(clean_md, extensions=["extra", "sane_lists"])
 
+    # fpdf2 does not support nested inline tags (<strong>, <em>, <code>, etc.) inside
+    # <td>/<th> cells — strip them to plain text to avoid NotImplementedError.
+    def _strip_cell_tags(match: re.Match) -> str:
+        tag = match.group(1)  # td or th
+        attrs = match.group(2) or ""
+        inner = match.group(3)
+        plain = re.sub(r"<[^>]+>", "", inner)
+        return f"<{tag}{attrs}>{plain}</{tag}>"
+
+    html_body = re.sub(
+        r"<(td|th)(\s[^>]*)?>(.+?)</\1>",
+        _strip_cell_tags,
+        html_body,
+        flags=re.DOTALL,
+    )
+
     tag_styles = {
         "h1": TextStyle(font_family=body_font, font_style="B", font_size_pt=15, color="#0F172A", t_margin=5, b_margin=2),
         "h2": TextStyle(font_family=body_font, font_style="B", font_size_pt=13, color="#1E3A8A", t_margin=4, b_margin=2),

@@ -1,6 +1,6 @@
 # AI Study Notes & Q&A Assistant
 
-Streamlit web application powered by Google Gemini (`google-genai`) that summarizes study notes, extracts key bullet points, generates exam Q&A from `.txt`, `.md`, `.pdf`, `.docx`, or pasted text, and exports formatted `.pdf` study guides.
+Streamlit web application powered by Google Gemini (`google-genai`) that summarizes study notes, extracts key bullet points, generates exam Q&A from `.txt`, `.md`, `.pdf`, `.docx`, or pasted text, and exports formatted `.pdf`, `.docx`, `.md`, and `.txt` study guides.
 
 ## Local Setup
 

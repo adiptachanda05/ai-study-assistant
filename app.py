@@ -6,6 +6,7 @@ from typing import Iterator
 
 from dotenv import load_dotenv
 from docx import Document
+from docx.shared import Inches, Pt, RGBColor
 from fpdf import FPDF
 from fpdf.fonts import TextStyle
 from google import genai
@@ -402,14 +403,275 @@ def markdown_to_pdf_bytes(markdown_text: str, mode_label: str) -> bytes:
     return bytes(pdf.output())
 
 
-def render_pdf_download(markdown_text: str, mode_label: str) -> None:
-    pdf_data = markdown_to_pdf_bytes(markdown_text, mode_label)
-    st.download_button(
-        label="Download Output (.pdf)",
-        data=pdf_data,
-        file_name="study_notes_output.pdf",
-        mime="application/pdf",
+_INLINE_MD_RE = re.compile(r"(`[^`\n]+`|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*)")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+
+
+def _strip_inline_md(text: str) -> str:
+    text = _MD_LINK_RE.sub(r"\1 (\2)", text)
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    text = re.sub(r"\*\*([^*\n]+?)\*\*", r"\1", text)
+    text = re.sub(r"\*([^*\n]+?)\*", r"\1", text)
+    return text
+
+
+def _add_formatted_runs(paragraph, text: str) -> None:
+    clean_text = _MD_LINK_RE.sub(r"\1 (\2)", text)
+    for token in _INLINE_MD_RE.split(clean_text):
+        if not token:
+            continue
+        if token.startswith("**") and token.endswith("**") and len(token) > 4:
+            run = paragraph.add_run(token[2:-2])
+            run.bold = True
+        elif token.startswith("*") and token.endswith("*") and len(token) > 2:
+            run = paragraph.add_run(token[1:-1])
+            run.italic = True
+        elif token.startswith("`") and token.endswith("`") and len(token) > 2:
+            run = paragraph.add_run(token[1:-1])
+            run.font.name = "Consolas"
+            run.font.size = Pt(9.5)
+        else:
+            paragraph.add_run(token)
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def markdown_to_docx_bytes(markdown_text: str, mode_label: str) -> bytes:
+    """Render structured Markdown study notes into a formatted Word (.docx) document."""
+    doc = Document()
+    normal_style = doc.styles["Normal"]
+    normal_style.font.name = "Calibri"
+    normal_style.font.size = Pt(11)
+
+    title_p = doc.add_heading("AI Study Notes & Q&A Assistant", level=0)
+    title_p.paragraph_format.space_after = Pt(2)
+    sub_p = doc.add_paragraph()
+    sub_run = sub_p.add_run(mode_label)
+    sub_run.italic = True
+    sub_run.font.size = Pt(10)
+    sub_run.font.color.rgb = RGBColor(100, 116, 139)
+    sub_p.paragraph_format.space_after = Pt(10)
+
+    lines = markdown_text.splitlines()
+    i = 0
+    in_code = False
+    code_lines: list[str] = []
+
+    while i < len(lines):
+        raw = lines[i]
+        stripped = raw.strip()
+
+        if stripped.startswith("```"):
+            if not in_code:
+                in_code = True
+                code_lines = []
+            else:
+                in_code = False
+                p = doc.add_paragraph()
+                p.paragraph_format.left_indent = Inches(0.25)
+                r = p.add_run("\n".join(code_lines))
+                r.font.name = "Consolas"
+                r.font.size = Pt(9.5)
+            i += 1
+            continue
+
+        if in_code:
+            code_lines.append(raw)
+            i += 1
+            continue
+
+        if not stripped or re.fullmatch(r"[-*_]{3,}", stripped):
+            i += 1
+            continue
+
+        # Markdown table block
+        if stripped.startswith("|") and i + 1 < len(lines) and re.match(r"^\|?[\s:|-]+\|[\s:|-]*$", lines[i + 1].strip()):
+            table_rows: list[list[str]] = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                row_line = lines[i].strip().strip("|")
+                if not re.fullmatch(r"[\s:|-]+", row_line):
+                    table_rows.append([cell.strip() for cell in row_line.split("|")])
+                i += 1
+            if table_rows:
+                num_cols = max(len(r) for r in table_rows)
+                table = doc.add_table(rows=len(table_rows), cols=num_cols)
+                table.style = "Table Grid"
+                for r_idx, row_vals in enumerate(table_rows):
+                    for c_idx in range(num_cols):
+                        cell_val = row_vals[c_idx] if c_idx < len(row_vals) else ""
+                        cell_p = table.cell(r_idx, c_idx).paragraphs[0]
+                        _add_formatted_runs(cell_p, cell_val)
+                        if r_idx == 0:
+                            for run in cell_p.runs:
+                                run.bold = True
+                doc.add_paragraph().paragraph_format.space_after = Pt(2)
+            continue
+
+        heading_match = re.match(r"^(#{1,4})\s+(.+)$", stripped)
+        if heading_match:
+            level = min(len(heading_match.group(1)), 4)
+            h = doc.add_heading("", level=level)
+            _add_formatted_runs(h, heading_match.group(2).strip())
+            i += 1
+            continue
+
+        if stripped.startswith(">"):
+            quote_txt = stripped.lstrip(">").strip()
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Inches(0.3)
+            _add_formatted_runs(p, quote_txt)
+            for run in p.runs:
+                run.italic = True
+            i += 1
+            continue
+
+        bullet_match = re.match(r"^(\s*)[-*•]\s+(.+)$", raw)
+        if bullet_match:
+            indent_spaces = len(bullet_match.group(1).replace("\t", "  "))
+            style = "List Bullet 2" if indent_spaces >= 2 else "List Bullet"
+            p = doc.add_paragraph(style=style)
+            _add_formatted_runs(p, bullet_match.group(2).strip())
+            i += 1
+            continue
+
+        num_match = re.match(r"^\s*\d+[.)]\s+(.+)$", raw)
+        if num_match:
+            p = doc.add_paragraph(style="List Number")
+            _add_formatted_runs(p, num_match.group(1).strip())
+            i += 1
+            continue
+
+        p = doc.add_paragraph()
+        _add_formatted_runs(p, stripped)
+        i += 1
+
+    if in_code and code_lines:
+        p = doc.add_paragraph()
+        r = p.add_run("\n".join(code_lines))
+        r.font.name = "Consolas"
+        r.font.size = Pt(9.5)
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def markdown_to_md_bytes(markdown_text: str, mode_label: str) -> bytes:
+    """Format generated study notes as a structured Markdown (.md) document."""
+    doc_md = (
+        f"# AI Study Notes & Q&A Assistant\n\n"
+        f"**Mode:** {mode_label}\n\n"
+        f"---\n\n"
+        f"{markdown_text.strip()}\n"
     )
+    return doc_md.encode("utf-8")
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def markdown_to_txt_bytes(markdown_text: str, mode_label: str) -> bytes:
+    """Format generated study notes into clean, readable plain text (.txt)."""
+    out_lines = [
+        "AI STUDY NOTES & Q&A ASSISTANT",
+        f"Mode: {mode_label}",
+        "=" * 56,
+        "",
+    ]
+    in_code = False
+
+    for raw in markdown_text.splitlines():
+        stripped = raw.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
+            out_lines.append("-" * 40)
+            continue
+        if in_code:
+            out_lines.append(f"    {raw}")
+            continue
+        if not stripped:
+            if out_lines and out_lines[-1] != "":
+                out_lines.append("")
+            continue
+        if re.fullmatch(r"[-*_]{3,}", stripped):
+            out_lines.append("-" * 40)
+            continue
+
+        heading_match = re.match(r"^(#{1,4})\s+(.+)$", stripped)
+        if heading_match:
+            lvl = len(heading_match.group(1))
+            title = _strip_inline_md(heading_match.group(2).strip())
+            if out_lines and out_lines[-1] != "":
+                out_lines.append("")
+            if lvl <= 2:
+                out_lines.append(title.upper())
+                out_lines.append("-" * min(len(title), 56))
+            else:
+                out_lines.append(f"{title}:")
+            continue
+
+        if stripped.startswith("|"):
+            row_line = stripped.strip("|")
+            if re.fullmatch(r"[\s:|-]+", row_line):
+                continue
+            cells = [_strip_inline_md(c.strip()) for c in row_line.split("|")]
+            out_lines.append("  " + " | ".join(cells))
+            continue
+
+        if stripped.startswith(">"):
+            out_lines.append("  | " + _strip_inline_md(stripped.lstrip(">").strip()))
+            continue
+
+        bullet_match = re.match(r"^(\s*)[-*•]\s+(.+)$", raw)
+        if bullet_match:
+            indent = "    " if len(bullet_match.group(1).replace("\t", "  ")) >= 2 else "  "
+            marker = "*" if indent == "    " else "-"
+            out_lines.append(f"{indent}{marker} {_strip_inline_md(bullet_match.group(2).strip())}")
+            continue
+
+        num_match = re.match(r"^\s*(\d+[.)])\s+(.+)$", raw)
+        if num_match:
+            out_lines.append(f"  {num_match.group(1)} {_strip_inline_md(num_match.group(2).strip())}")
+            continue
+
+        out_lines.append(_strip_inline_md(stripped))
+
+    return ("\n".join(out_lines).strip() + "\n").encode("utf-8")
+
+
+def render_export_buttons(markdown_text: str, mode_label: str) -> None:
+    st.caption("Export formatted study guide:")
+    c_pdf, c_docx, c_md, c_txt = st.columns(4)
+    with c_pdf:
+        st.download_button(
+            label="PDF (.pdf)",
+            data=markdown_to_pdf_bytes(markdown_text, mode_label),
+            file_name="study_notes_output.pdf",
+            mime="application/pdf",
+            use_container_width=True,
+        )
+    with c_docx:
+        st.download_button(
+            label="DOCX (.docx)",
+            data=markdown_to_docx_bytes(markdown_text, mode_label),
+            file_name="study_notes_output.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True,
+        )
+    with c_md:
+        st.download_button(
+            label="MD (.md)",
+            data=markdown_to_md_bytes(markdown_text, mode_label),
+            file_name="study_notes_output.md",
+            mime="text/markdown",
+            use_container_width=True,
+        )
+    with c_txt:
+        st.download_button(
+            label="TXT (.txt)",
+            data=markdown_to_txt_bytes(markdown_text, mode_label),
+            file_name="study_notes_output.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
 
 
 st.title("📚 AI Study Notes & Q&A Assistant")
@@ -507,7 +769,7 @@ with col2:
                     st.session_state["generated_mode"] = mode
                     st.session_state["generated_meta"] = f"Generated with `{used_model}` in {elapsed:.1f}s"
                     st.caption(st.session_state["generated_meta"])
-                    render_pdf_download(output_text, mode)
+                    render_export_buttons(output_text, mode)
                 else:
                     st.error("Received an empty response. Please try again.")
             else:
@@ -519,7 +781,7 @@ with col2:
         st.markdown(st.session_state["generated_output"])
         if st.session_state.get("generated_meta"):
             st.caption(st.session_state["generated_meta"])
-        render_pdf_download(
+        render_export_buttons(
             st.session_state["generated_output"],
             st.session_state.get("generated_mode", "Study Notes"),
         )

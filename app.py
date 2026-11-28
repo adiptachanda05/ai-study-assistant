@@ -1,13 +1,17 @@
 import io
 import os
+import re
 import time
 from typing import Iterator
 
 from dotenv import load_dotenv
 from docx import Document
+from fpdf import FPDF
+from fpdf.fonts import TextStyle
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
+import markdown as md_lib
 from pypdf import PdfReader
 import streamlit as st
 
@@ -220,6 +224,194 @@ def open_stream_with_fallback(
     return model_used, text_iter, errors_log
 
 
+_LATIN1_REPLACEMENTS = str.maketrans({
+    "•": "-",
+    "◦": "-",
+    "▪": "-",
+    "—": "--",
+    "–": "-",
+    "’": "'",
+    "‘": "'",
+    "“": '"',
+    "”": '"',
+    "…": "...",
+    "→": "->",
+    "←": "<-",
+    "↔": "<->",
+    "⇒": "=>",
+    "≤": "<=",
+    "≥": ">=",
+    "≠": "!=",
+    "≈": "~=",
+    "×": "x",
+    "÷": "/",
+    "±": "+/-",
+    "°": " deg",
+    "²": "^2",
+    "³": "^3",
+    "Ω": "Ohm",
+    "μ": "u",
+    "α": "alpha",
+    "β": "beta",
+    "γ": "gamma",
+    "Δ": "Delta",
+    "π": "pi",
+    "θ": "theta",
+    "λ": "lambda",
+    "Σ": "Sigma",
+    "√": "sqrt",
+    "∞": "inf",
+})
+
+_FONT_BUNDLES = (
+    {
+        "regular": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "bold": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "italic": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        "bold_italic": "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf",
+        "mono": "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    },
+    {
+        "regular": "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "bold": "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "italic": "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+        "bold_italic": "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf",
+        "mono": "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+    },
+    {
+        "regular": r"C:\Windows\Fonts\arial.ttf",
+        "bold": r"C:\Windows\Fonts\arialbd.ttf",
+        "italic": r"C:\Windows\Fonts\ariali.ttf",
+        "bold_italic": r"C:\Windows\Fonts\arialbi.ttf",
+        "mono": r"C:\Windows\Fonts\consola.ttf",
+    },
+)
+
+
+def _strip_non_bmp(text: str) -> str:
+    """Remove emojis/astral characters unsupported by standard desktop/Linux TTF fonts."""
+    return re.sub(r"[\U00010000-\U0010ffff]", "", text)
+
+
+def _to_latin1_safe(text: str) -> str:
+    return _strip_non_bmp(text).translate(_LATIN1_REPLACEMENTS).encode("latin-1", "replace").decode("latin-1")
+
+
+class _StudyNotesPDF(FPDF):
+    def __init__(self, mode_label: str, body_font: str, has_ttf: bool) -> None:
+        super().__init__()
+        self.mode_label = mode_label if has_ttf else _to_latin1_safe(mode_label)
+        self.body_font = body_font
+
+    def header(self) -> None:
+        if self.page_no() == 1:
+            self.set_font(self.body_font, "B", 16)
+            self.set_text_color(15, 23, 42)
+            self.cell(0, 8, "AI Study Notes & Q&A Assistant", new_x="LMARGIN", new_y="NEXT")
+            self.set_font(self.body_font, "", 9.5)
+            self.set_text_color(71, 85, 105)
+            self.cell(0, 5, self.mode_label, new_x="LMARGIN", new_y="NEXT")
+            self.set_draw_color(203, 213, 225)
+            y = self.get_y() + 2
+            self.line(self.l_margin, y, self.w - self.r_margin, y)
+            self.ln(6)
+        else:
+            self.set_font(self.body_font, "", 8.5)
+            self.set_text_color(148, 163, 184)
+            self.cell(0, 5, f"AI Study Notes - {self.mode_label}", align="R", new_x="LMARGIN", new_y="NEXT")
+            self.ln(2)
+
+    def footer(self) -> None:
+        self.set_y(-13)
+        self.set_font(self.body_font, "", 8.5)
+        self.set_text_color(148, 163, 184)
+        self.cell(0, 8, f"Page {self.page_no()} of {{nb}}", align="C")
+
+
+def _select_font_bundle() -> dict[str, str] | None:
+    for bundle in _FONT_BUNDLES:
+        if os.path.exists(bundle["regular"]):
+            return bundle
+    return None
+
+
+def _register_pdf_fonts(pdf: FPDF, bundle: dict[str, str] | None) -> tuple[str, str]:
+    if bundle is not None:
+        body_font = "StudySans"
+        pdf.add_font(body_font, "", bundle["regular"])
+        pdf.add_font(body_font, "B", bundle["bold"] if os.path.exists(bundle["bold"]) else bundle["regular"])
+        pdf.add_font(body_font, "I", bundle["italic"] if os.path.exists(bundle["italic"]) else bundle["regular"])
+        pdf.add_font(
+            body_font,
+            "BI",
+            bundle["bold_italic"] if os.path.exists(bundle["bold_italic"]) else bundle["regular"],
+        )
+        if os.path.exists(bundle["mono"]):
+            mono_font = "StudyMono"
+            pdf.add_font(mono_font, "", bundle["mono"])
+        else:
+            mono_font = body_font
+        return body_font, mono_font
+    return "helvetica", "courier"
+
+
+@st.cache_data(show_spinner=False, max_entries=16)
+def markdown_to_pdf_bytes(markdown_text: str, mode_label: str) -> bytes:
+    """Render structured Markdown study notes into a formatted PDF byte payload."""
+    bundle = _select_font_bundle()
+    has_ttf = bundle is not None
+
+    pdf = _StudyNotesPDF(
+        mode_label=mode_label,
+        body_font="StudySans" if has_ttf else "helvetica",
+        has_ttf=has_ttf,
+    )
+    body_font, mono_font = _register_pdf_fonts(pdf, bundle)
+    pdf.alias_nb_pages()
+    pdf.set_margins(18, 16, 18)
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.add_page()
+    pdf.set_font(body_font, size=10.5)
+
+    clean_md = _strip_non_bmp(markdown_text) if has_ttf else _to_latin1_safe(markdown_text)
+    html_body = md_lib.markdown(clean_md, extensions=["extra", "sane_lists"])
+
+    tag_styles = {
+        "h1": TextStyle(font_family=body_font, font_style="B", font_size_pt=15, color="#0F172A", t_margin=5, b_margin=2),
+        "h2": TextStyle(font_family=body_font, font_style="B", font_size_pt=13, color="#1E3A8A", t_margin=4, b_margin=2),
+        "h3": TextStyle(font_family=body_font, font_style="B", font_size_pt=11.5, color="#1D4ED8", t_margin=3, b_margin=1.5),
+        "h4": TextStyle(font_family=body_font, font_style="B", font_size_pt=10.5, color="#334155", t_margin=2, b_margin=1),
+        "p": TextStyle(font_family=body_font, font_size_pt=10.5, color="#1F2937", b_margin=2.5),
+        "li": TextStyle(font_family=body_font, font_size_pt=10.5, color="#1F2937", b_margin=1.5),
+        "code": TextStyle(font_family=mono_font, font_size_pt=9.5, color="#0F172A", fill_color="#F1F5F9"),
+        "pre": TextStyle(font_family=mono_font, font_size_pt=9, color="#0F172A", fill_color="#F8FAFC", t_margin=2, b_margin=2),
+        "blockquote": TextStyle(
+            font_family=body_font, font_style="I", font_size_pt=10.5, color="#334155", l_margin=6, t_margin=2, b_margin=2
+        ),
+    }
+
+    pdf.write_html(
+        html_body,
+        font_family=body_font,
+        li_prefix_color=(37, 99, 235),
+        ul_bullet_char="-" if not has_ttf else "disc",
+        table_line_separators=True,
+        tag_styles=tag_styles,
+        warn_on_tags_not_matching=False,
+    )
+    return bytes(pdf.output())
+
+
+def render_pdf_download(markdown_text: str, mode_label: str) -> None:
+    pdf_data = markdown_to_pdf_bytes(markdown_text, mode_label)
+    st.download_button(
+        label="Download Output (.pdf)",
+        data=pdf_data,
+        file_name="study_notes_output.pdf",
+        mime="application/pdf",
+    )
+
+
 st.title("📚 AI Study Notes & Q&A Assistant")
 st.caption("Gen AI Virtual Internship Project | Summarize, Extract Key Points & Generate Exam Q&A")
 
@@ -312,14 +504,10 @@ with col2:
                 elapsed = time.perf_counter() - t0
                 if isinstance(output_text, str) and output_text.strip():
                     st.session_state["generated_output"] = output_text
+                    st.session_state["generated_mode"] = mode
                     st.session_state["generated_meta"] = f"Generated with `{used_model}` in {elapsed:.1f}s"
                     st.caption(st.session_state["generated_meta"])
-                    st.download_button(
-                        label="Download Output (.md)",
-                        data=output_text,
-                        file_name="study_notes_output.md",
-                        mime="text/markdown",
-                    )
+                    render_pdf_download(output_text, mode)
                 else:
                     st.error("Received an empty response. Please try again.")
             else:
@@ -331,9 +519,7 @@ with col2:
         st.markdown(st.session_state["generated_output"])
         if st.session_state.get("generated_meta"):
             st.caption(st.session_state["generated_meta"])
-        st.download_button(
-            label="Download Output (.md)",
-            data=st.session_state["generated_output"],
-            file_name="study_notes_output.md",
-            mime="text/markdown",
+        render_pdf_download(
+            st.session_state["generated_output"],
+            st.session_state.get("generated_mode", "Study Notes"),
         )
